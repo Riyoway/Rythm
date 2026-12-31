@@ -1,151 +1,235 @@
-const { createAudioPlayer, createAudioResource, AudioPlayerStatus, StreamType } = require('@discordjs/voice');
-const { spawn } = require('child_process');
-const ffmpegPath = require('ffmpeg-static');
-const youtubedl = require('youtube-dl-exec');
-const yts = require('yt-search');
-const { getLocale } = require('./i18n');
-const { formatDuration } = require('./helpers');
+const {
+  AudioPlayerStatus,
+  VoiceConnectionStatus,
+  StreamType,
+  createAudioPlayer,
+  createAudioResource,
+  entersState,
+  getVoiceConnection,
+  joinVoiceChannel,
+} = require('@discordjs/voice');
+const { getLocale, musicError } = require('./i18n');
+const { searchTracks, downloadAudio, decodeAudio } = require('./media');
 
 const queues = new Map();
+const voiceTimeout = 15000;
+const idleTimeout = 60000;
+const bufferTimeout = 30000;
 
-/**
- * Play the next song in queue, optionally seeking to a specific offset.
- */
-async function playNext(guildId, textChannel, seekSeconds = 0) {
+function notify(queue, content) {
+  queue.textChannel.send({ content, allowedMentions: { parse: [] } }).catch(error => {
+    console.error('Playback notice failed:', error.code || error.name);
+  });
+}
+
+function stopTrack(queue) {
+  const track = queue.track;
+  queue.track = null;
+  queue.currentResource = null;
+  if (!track) return;
+  clearTimeout(track.bufferTimer);
+  queue.player.stop(true);
+  track.download?.kill();
+  track.decoder?.kill();
+}
+
+function disconnect(guildId) {
   const queue = queues.get(guildId);
-  if (!queue || !queue.connection) return;
-
-  if (queue.songs.length === 0) {
-    const m = getLocale();
-
-    // Check for Autoplay
-    const savedSettings = queue.settings ? (await queue.settings.get(guildId)) || {} : {};
-    if (savedSettings.autoplay && queue.lastPlayedUrl) {
-      try {
-        const searchResult = await yts({ videoId: queue.lastPlayedUrl.match(/(?:v=|youtu\.be\/)([^&\n?#]+)/)?.[1] || queue.lastPlayedUrl });
-        if (searchResult && searchResult.videos && searchResult.videos.length > 0) {
-          // Very simple related search for autoplay
-          const related = await yts(searchResult.videos[0].title);
-          const nextSong = related.videos.find(v => v.url !== queue.lastPlayedUrl) || related.videos[0];
-          if (nextSong) {
-            queue.songs.push({
-              title: nextSong.title,
-              url: nextSong.url,
-              durationRaw: nextSong.timestamp,
-              durationSeconds: nextSong.seconds,
-              thumbnail: nextSong.thumbnail,
-              channelName: nextSong.author?.name || 'Autoplay',
-              user: 'Autoplay',
-            });
-            return playNext(guildId, textChannel);
-          }
-        }
-      } catch (e) {
-        console.error('Autoplay error:', e);
-      }
-    }
-
-    textChannel.send(m.music['queue-ended']);
-    setTimeout(() => {
-      const checkQueue = queues.get(guildId);
-      if (checkQueue && checkQueue.songs.length === 0) {
-        checkQueue.connection.destroy();
-        queues.delete(guildId);
-      }
-    }, 60000);
-    return;
+  const connection = queue?.connection || getVoiceConnection(guildId);
+  if (queue) {
+    queues.delete(guildId);
+    queue.closed.abort();
+    clearTimeout(queue.idleTimer);
+    stopTrack(queue);
   }
+  if (connection && connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
+  return Boolean(connection);
+}
 
-  const song = queue.songs[0];
+async function waitForVoice(queue) {
   try {
-    if (queue.audioProcess && !queue.audioProcess.killed) queue.audioProcess.kill();
-    if (queue.ffmpegProcess && !queue.ffmpegProcess.killed) queue.ffmpegProcess.kill();
-
-    const ytdlArgs = {
-      o: '-',
-      q: '',
-      f: 'bestaudio',
-      // ponytail: no -r rate cap — throttling the download starves the realtime
-      // pipe on network dips, which is heard as stutter. Pipe backpressure from
-      // the player already keeps it near realtime.
-    };
-
-    queue.audioProcess = youtubedl.exec(song.url, ytdlArgs, { stdio: ['ignore', 'pipe', 'ignore'] });
-    queue.audioProcess.catch(() => { /* Ignore child process kill exceptions */ });
-
-    let inputStream = queue.audioProcess.stdout;
-
-    // If seeking, pipe through ffmpeg to skip the beginning
-    if (seekSeconds > 0) {
-      const ffmpeg = spawn(ffmpegPath, [
-        '-i', 'pipe:0',
-        '-ss', seekSeconds.toString(),
-        '-f', 'mp3',
-        '-acodec', 'libmp3lame',
-        'pipe:1',
-      ], { stdio: ['pipe', 'pipe', 'pipe'] });
-
-      ffmpeg.on('error', (err) => console.error('FFmpeg spawn error:', err));
-      ffmpeg.stdin.on('error', (err) => {
-        // Ignore EPIPE/EOF as they are expected if ffmpeg finishes or is killed
-        if (err.code !== 'EPIPE' && err.code !== 'EOF') {
-          console.error('FFmpeg stdin error:', err);
-        }
-      });
-
-      // Log stderr for debugging
-      let ffmpegStderr = '';
-      ffmpeg.stderr.on('data', (data) => { ffmpegStderr += data.toString(); });
-      ffmpeg.on('exit', (code) => {
-        if (code !== 0 && code !== null) {
-          console.error(`FFmpeg exited with code ${code}. Stderr: ${ffmpegStderr}`);
-        }
-      });
-
-      queue.audioProcess.stdout.pipe(ffmpeg.stdin);
-      inputStream = ffmpeg.stdout;
-      queue.ffmpegProcess = ffmpeg;
+    const signal = AbortSignal.any([queue.closed.signal, AbortSignal.timeout(voiceTimeout)]);
+    await entersState(queue.connection, VoiceConnectionStatus.Ready, signal);
+  } catch {
+    if (queues.get(queue.guildId) === queue) {
+      disconnect(queue.guildId);
+      notify(queue, musicError(queue.locale, 'voice-failed'));
     }
+    return false;
+  }
+  if (queues.get(queue.guildId) !== queue) return false;
+  if (queue.announceJoin) {
+    queue.announceJoin = false;
+    const { music } = getLocale();
+    notify(queue, music.joined.replace('{vc}', queue.voiceChannel.name).replace('{tc}', queue.textChannel));
+  }
+  return true;
+}
 
-    const resource = createAudioResource(inputStream, {
-      inputType: StreamType.Arbitrary,
-      inlineVolume: true,
-    });
+function getOrCreateQueue(message, settings, savedSettings) {
+  const guildId = message.guild.id;
+  const existing = queues.get(guildId);
+  if (existing) return existing;
 
-    // Apply current volume setting
-    if (queue.volume !== undefined) {
-      resource.volume.setVolume(queue.volume / 100);
+  const voiceChannel = message.member.voice.channel;
+  const connection = joinVoiceChannel({
+    channelId: voiceChannel.id,
+    guildId,
+    adapterCreator: message.guild.voiceAdapterCreator,
+  });
+  const player = createAudioPlayer();
+  const queue = {
+    guildId,
+    locale: message.guild.preferredLocale,
+    textChannel: message.channel,
+    voiceChannel,
+    connection,
+    player,
+    songs: [],
+    loopMode: 'off',
+    volume: savedSettings.defaultvolume ?? 100,
+    settings,
+    closed: new AbortController(),
+    announceJoin: true,
+  };
+  queues.set(guildId, queue);
+  connection.subscribe(player);
+
+  player.on(AudioPlayerStatus.Playing, (_, state) => {
+    const track = queue.track;
+    if (!track || track.resource !== state.resource || track.started) return;
+    track.started = true;
+    queue.lastPlayed = track.song;
+    clearTimeout(track.bufferTimer);
+    if (track.announce && track.announceSongs) {
+      const { music } = getLocale();
+      notify(queue, music.playing.replace('{title}', () => track.song.title));
     }
+  });
 
-    queue.currentResource = resource;
-    queue.startedAt = Date.now();
-    queue.seekOffset = seekSeconds;
-    queue.lastPlayedUrl = song.url;
-    queue.player.play(resource);
+  player.on(AudioPlayerStatus.Idle, state => {
+    const track = queue.track;
+    if (track && track.resource === state.resource) {
+      finishTrack(queue, track, track.started ? 'finished' : 'empty audio');
+    }
+  });
 
-    // Only announce if not seeking (seeking is silent)
-    if (seekSeconds === 0) {
-      const savedSettings = queue.settings ? (await queue.settings.get(guildId)) || {} : {};
-      if (savedSettings.announcesongs !== false) {
-        const m = getLocale();
-        textChannel.send(m.music.playing.replace('{title}', song.title));
+  player.on('error', error => {
+    const track = queue.track;
+    if (track && track.resource === error.resource) finishTrack(queue, track, 'audio player');
+  });
+
+  connection.on(VoiceConnectionStatus.Disconnected, () => { void waitForVoice(queue); });
+  connection.on(VoiceConnectionStatus.Destroyed, () => {
+    if (queues.get(guildId) === queue) disconnect(guildId);
+  });
+  connection.on('error', error => console.error('Voice connection error:', error.code || error.name));
+
+  return queue;
+}
+
+async function endQueue(queue, allowAutoplay) {
+  const idleTimer = setTimeout(() => {
+    if (queues.get(queue.guildId) === queue) disconnect(queue.guildId);
+  }, idleTimeout);
+  idleTimer.unref();
+  queue.idleTimer = idleTimer;
+
+  try {
+    const settings = allowAutoplay && await queue.settings.get(queue.guildId);
+    if (settings?.autoplay && queue.lastPlayed) {
+      const results = await searchTracks(queue.lastPlayed.title, 'Autoplay');
+      if (queue.idleTimer !== idleTimer || queues.get(queue.guildId) !== queue) return;
+      const related = results.find(result => result.track.url !== queue.lastPlayed.url);
+      if (related) {
+        queue.songs.push(related.track);
+        void playNext(queue);
+        return;
       }
     }
   } catch (error) {
-    console.error('Error generating stream:', error);
-    await new Promise(r => setTimeout(r, 1500));
-    queue.songs.shift();
-    playNext(guildId, textChannel);
+    console.error('Autoplay lookup failed:', error.code || error.name);
+  }
+
+  if (queue.idleTimer === idleTimer && queues.get(queue.guildId) === queue) {
+    notify(queue, getLocale().music['queue-ended']);
   }
 }
 
-/**
- * Get the current playback position in seconds.
- */
-function getPlaybackPosition(queue) {
-  if (!queue || !queue.startedAt) return 0;
-  const elapsed = (Date.now() - queue.startedAt) / 1000;
-  return Math.floor(elapsed + (queue.seekOffset || 0));
+function finishTrack(queue, track, reason) {
+  if (queue.track !== track) return;
+  stopTrack(queue);
+
+  if (reason === 'finished' && queue.loopMode === 'queue') {
+    queue.songs.push(queue.songs.shift());
+  } else if (reason !== 'finished' || queue.loopMode !== 'song') {
+    queue.songs.shift();
+  }
+
+  const failed = reason !== 'finished' && reason !== 'skipped';
+  if (failed) {
+    console.error('Playback failed:', reason);
+    notify(queue, musicError(queue.locale, 'playback-failed').replace('{title}', () => track.song.title));
+  }
+
+  if (queue.songs.length) void playNext(queue);
+  else void endQueue(queue, !failed);
 }
 
-module.exports = { queues, playNext, getPlaybackPosition };
+async function playNext(queue, offset = 0, announce = true) {
+  clearTimeout(queue.idleTimer);
+  queue.idleTimer = null;
+  stopTrack(queue);
+  const song = queue.songs[0];
+  const track = { song, offset, announce };
+  queue.track = track;
+
+  if (!await waitForVoice(queue) || queue.track !== track) return;
+
+  try {
+    const settings = await queue.settings.get(queue.guildId);
+    if (queue.track !== track) return;
+    track.announceSongs = settings?.announcesongs !== false;
+
+    const fail = reason => finishTrack(queue, track, reason);
+    track.download = downloadAudio(song.url);
+    track.download.once('error', error => fail(`media process (${error.code || error.name})`));
+    track.download.once('close', code => {
+      if (code !== 0) fail(`media process (${code})`);
+    });
+    track.download.stdout.on('error', () => fail('media stream'));
+
+    track.decoder = decodeAudio(offset);
+    track.decoder.once('error', error => fail(`FFmpeg (${error.code || error.name})`));
+    track.decoder.once('close', code => {
+      if (code !== 0) fail(`FFmpeg (${code})`);
+    });
+    track.decoder.stdin.on('error', error => {
+      if (error.code !== 'EPIPE') fail('FFmpeg input');
+    });
+    track.download.stdout.pipe(track.decoder.stdin);
+
+    track.resource = createAudioResource(track.decoder.stdout, {
+      inputType: StreamType.Raw,
+      inlineVolume: true,
+    });
+    track.resource.volume.setVolume(queue.volume / 100);
+    queue.currentResource = track.resource;
+    track.bufferTimer = setTimeout(() => fail('buffering timed out'), bufferTimeout);
+    track.bufferTimer.unref();
+    queue.player.play(track.resource);
+  } catch (error) {
+    finishTrack(queue, track, error.code || error.name);
+  }
+}
+
+function skipTrack(queue) {
+  if (queue.track) finishTrack(queue, queue.track, 'skipped');
+}
+
+function getPlaybackPosition(queue) {
+  const track = queue.track;
+  return track?.resource ? Math.floor(track.offset + track.resource.playbackDuration / 1000) : 0;
+}
+
+module.exports = { queues, getOrCreateQueue, waitForVoice, disconnect, playNext, skipTrack, getPlaybackPosition };

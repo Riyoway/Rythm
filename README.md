@@ -6,9 +6,10 @@ This is a personal reproduction built for learning. It isn't affiliated with the
 
 ## Requirements
 
-- Node 18 or newer
+- Node.js 22.12 or later
+- Python 3.11 or later on your PATH
 
-FFmpeg and yt-dlp are pulled in automatically on install (`ffmpeg-static` and `youtube-dl-exec`), so there's nothing else to set up.
+Installing the dependencies also installs FFmpeg and yt-dlp.
 
 ## Setup
 
@@ -51,7 +52,7 @@ The default prefix is `!` and can be changed per server with `!settings prefix`.
 
 | Command | Does |
 | --- | --- |
-| `play`, `p` `<query/url>` | Play or queue a song, link, or playlist |
+| `play`, `p` `<query/url>` | Play or queue a song, link, or playlist. Pick from a list if the search has no clear match. |
 | `playtop` `<query>` | Add to the top of the queue |
 | `playskip` `<query>` | Skip the current song and play this now |
 | `search`, `se` `<query>` | Search and pick a result by number |
@@ -91,7 +92,7 @@ The default prefix is `!` and can be changed per server with `!settings prefix`.
 | `help` | Basic help |
 | `commands`, `aliases` | Full command list |
 | `ping` | Show latency |
-| `sync` | Owner only — hot-reload the modules without restarting |
+| `sync` | Owner only. Reload the command handlers. |
 
 ## Server settings
 

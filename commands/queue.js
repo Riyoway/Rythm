@@ -85,8 +85,8 @@ module.exports = async function queueCommands(message, args, prefix, client, set
     const queue = await requireVoiceQueue(message, m, true);
     if (!queue) return true;
     const from = parseInt(args[0]);
-    const to = parseInt(args[1]) || 1;
-    if (isNaN(from) || from < 1 || from >= queue.songs.length) {
+    const to = args[1] === undefined ? 1 : Number(args[1]);
+    if (isNaN(from) || from < 1 || from >= queue.songs.length || !Number.isInteger(to) || to < 1) {
       return message.channel.send(m.music['invalid-position']);
     }
     const [movedSong] = queue.songs.splice(from, 1);
