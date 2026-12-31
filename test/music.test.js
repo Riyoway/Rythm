@@ -74,6 +74,7 @@ media.downloadAudio = (url) => {
 };
 
 const runMusic = require('../commands/music');
+const runQueue = require('../commands/queue');
 const { disconnect } = require('../engine/player');
 
 function video(title, index, author) {
@@ -157,9 +158,14 @@ function context(t, settings = {}, locale = 'en-US') {
     channel,
     member,
     replies,
-    messages: () => replies.map(reply => reply.content || '').join('\n'),
+    messages: () => replies.map(reply => typeof reply === 'string' ? reply : reply.content || '').join('\n'),
     connection: () => connections.get(guild.id),
-    run: content => runMusic({ content, author, member, guild, channel }, [], { set: '!' }, { get: async () => settings }),
+    async run(content) {
+      const message = { content, author, member, guild, channel };
+      const prefix = { set: '!' };
+      const store = { get: async () => settings };
+      if (!await runMusic(message, [], prefix, store)) await runQueue(message, [], prefix, null, store);
+    },
   };
 }
 
@@ -196,6 +202,16 @@ test('ambiguous play waits for selection and does not queue after the listener l
   await request;
   assert.match(bot.messages(), /have to be in a voice channel/);
   assert.equal(bot.connection(), undefined);
+});
+
+test('queue reports that nothing is playing after a manual join', async (t) => {
+  const bot = context(t);
+  const join = bot.run('!join');
+  await until(() => bot.connection());
+  bot.connection().ready();
+  await join;
+  await bot.run('!q');
+  assert.match(bot.messages(), /There is nothing playing/);
 });
 
 test('search ranks an exact channel and plays the selected candidate', async (t) => {

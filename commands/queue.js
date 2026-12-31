@@ -13,7 +13,7 @@ module.exports = async function queueCommands(message, args, prefix, client, set
 
   const isQ = cmd === `${prefix.set}q` || cmd.startsWith(`${prefix.set}q `) || cmd === `${prefix.set}queue` || cmd.startsWith(`${prefix.set}queue `);
   if (isQ) {
-    const queue = await requireVoiceQueue(message, m);
+    const queue = await requireVoiceQueue(message, m, true);
     if (!queue) return true;
 
     const songStrings = [];
