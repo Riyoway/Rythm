@@ -19,7 +19,7 @@
     "@discordjs/rest": "^2.6.3",
     "@discordjs/voice": "^0.19.2",
     "@distube/ytdl-core": "^4.16.12",
-    "@keyv/sqlite": "^3.6.6",
+    "@keyv/sqlite": "^6.2.0",
     "@sapphire/snowflake": "^3.5.1",
     "discord-api-types": "^0.37.71",
     "discord.js": "^14.28.0",
