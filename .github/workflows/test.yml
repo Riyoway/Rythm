@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   test:
+    name: Node / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -45,4 +46,7 @@ jobs:
             --output "$target"
           echo "$SHA256  $target" | sha256sum --check
           chmod +x "$target"
+      - name: Check JavaScript syntax
+        shell: bash
+        run: git ls-files -z '*.js' | xargs -0 -n1 node --check
       - run: npm test
