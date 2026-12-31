@@ -1,11 +1,9 @@
-const { execFile, spawn } = require('node:child_process');
-const { promisify } = require('node:util');
-const yts = require('yt-search');
+const { spawn } = require('node:child_process');
+const metadata = require('./metadata');
 const { constants: { YOUTUBE_DL_PATH } } = require('youtube-dl-exec');
 const ffmpegPath = require('ffmpeg-static');
 const { formatDuration } = require('./helpers');
 
-const runFile = promisify(execFile);
 const youtubeHosts = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
 const downloaderOptions = ['--no-playlist', '--socket-timeout', '10', '--no-progress'];
 
@@ -47,13 +45,13 @@ function makeTrack({ title, url, seconds, thumbnail, channelName }, user) {
 }
 
 function youtubeTrack(video, user) {
-  if (!video?.title || !/^[\w-]{11}$/.test(video.videoId)) return null;
+  if (!video?.title || !/^[\w-]{11}$/.test(video.id)) return null;
   return makeTrack({
     title: video.title,
-    url: `https://www.youtube.com/watch?v=${video.videoId}`,
-    seconds: video.seconds ?? video.duration?.seconds,
-    thumbnail: video.thumbnail ?? video.image,
-    channelName: video.author?.name,
+    url: `https://www.youtube.com/watch?v=${video.id}`,
+    seconds: video.duration,
+    thumbnail: video.thumbnail ?? video.thumbnails?.at(-1)?.url,
+    channelName: video.channel || video.uploader,
   }, user);
 }
 
@@ -80,10 +78,11 @@ function relevance(track, query) {
 }
 
 async function searchTracks(query, user) {
-  const options = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(query)
-    ? { query, hl: 'ja', gl: 'JP' }
-    : { query };
-  const { videos = [] } = await yts(options);
+  const options = ['--flat-playlist'];
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(query)) {
+    options.push('--extractor-args', 'youtube:lang=ja');
+  }
+  const { entries: videos = [] } = await metadata.read(`ytsearch20:${query}`, options);
   const normalized = normalize(query);
   return videos
     .map(video => youtubeTrack(video, user))
@@ -94,37 +93,29 @@ async function searchTracks(query, user) {
 }
 
 async function resolvePlaylist(id, user) {
-  const result = await yts({ listId: id });
+  const url = new URL('https://www.youtube.com/playlist');
+  url.searchParams.set('list', id);
+  const result = await metadata.read(url.href, ['--flat-playlist']);
   return {
     title: result.title || 'Playlist',
-    thumbnail: mediaUrl(result.thumbnail)?.href,
-    tracks: (result.videos || []).map(video => youtubeTrack({
-      ...video,
-      author: video.author || result.author,
-      thumbnail: video.thumbnail || result.thumbnail,
-    }, user)).filter(Boolean),
+    thumbnail: mediaUrl(result.thumbnail || result.thumbnails?.at(-1)?.url)?.href,
+    tracks: (result.entries || []).map(video => youtubeTrack(video, user)).filter(Boolean),
   };
 }
 
 async function resolveTrack(url, user) {
   const videoId = youtubeId(url);
-  if (videoId) {
-    if (!/^[\w-]{11}$/.test(videoId)) return null;
-    const info = await yts({ videoId });
-    return youtubeTrack({ ...info, videoId }, user);
-  }
-
-  const { stdout } = await runFile(YOUTUBE_DL_PATH, [
-    ...downloaderOptions, '--dump-single-json', '--', url.href,
-  ], { maxBuffer: 8 * 1024 * 1024, timeout: 30000, windowsHide: true });
-  const metadata = JSON.parse(stdout);
-  if (!metadata.title || metadata.entries) return null;
+  if (videoId && !/^[\w-]{11}$/.test(videoId)) return null;
+  const target = videoId ? `https://www.youtube.com/watch?v=${videoId}` : url.href;
+  const info = await metadata.read(target, ['--no-playlist']);
+  if (!info.title || info.entries) return null;
+  if (videoId) return youtubeTrack({ ...info, id: videoId }, user);
   return makeTrack({
-    title: metadata.title,
+    title: info.title,
     url: url.href,
-    seconds: metadata.duration,
-    thumbnail: metadata.thumbnail,
-    channelName: metadata.uploader,
+    seconds: info.duration,
+    thumbnail: info.thumbnail,
+    channelName: info.uploader,
   }, user);
 }
 
