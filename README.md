@@ -1,104 +1,78 @@
-# rythm
+<h1 align="center">rythm</h1>
 
-A self-hosted Discord music bot that recreates the old Rythm bot — same prefix commands, same look. It plays from YouTube (search, links, playlists) and most other sources that yt-dlp supports.
+<p align="center">Search YouTube, queue playlists, and play audio in Discord voice channels.</p>
 
-This is a personal reproduction built for learning. It isn't affiliated with the original Rythm.
+<p align="center">
+  <a href="#quick-start">Quick start</a> · <a href="#commands">Commands</a> · <a href="#self-hosting">Self-hosting</a> · <a href="#configuration">Configuration</a> · <a href="#development">Development</a>
+</p>
 
-## Requirements
+This independent learning project follows the original Rythm bot’s command style. It has no affiliation with Rythm.
 
-- Node.js 22.12 or later
-- Python 3.11 or later on your PATH
+## Quick start
 
-Installing the dependencies also installs FFmpeg and yt-dlp.
+If rythm is already in your server, join a voice channel and send these commands in a text channel.
 
-## Setup
+1. Use `!play <title or URL>` to start playback. If several results match, reply with a number.
+2. Use `!queue` to see what plays next or `!skip` to advance.
+3. Use `!disconnect` to leave the voice channel.
 
-Create a bot in the [Discord developer portal](https://discord.com/developers/applications) and copy its token. Under Privileged Gateway Intents, turn on **Message Content** — the bot can't read any commands without it. Invite the bot with the Send Messages, Connect, and Speak permissions.
-
-Then:
-
-```bash
-npm install
-cp .env.example .env
-```
-
-Fill in `.env`:
-
-```dotenv
-TOKEN=your-bot-token
-OWNER_ID=your-discord-user-id   # needed for the !sync command
-# PORT=3000                     # optional
-```
-
-Start it with `npm start` (or double-click `start.bat` on Windows).
-
-## Configuration
-
-Secrets and anything that changes per install live in `.env`:
-
-- `TOKEN` — the bot token.
-- `OWNER_ID` — your user ID; only this account can run `!sync`.
-- `PORT` — port for the keep-alive server, defaults to 3000.
-
-`config.json` only holds cosmetic defaults and is safe to commit: the default `prefix`, embed `color`, the `website` link shown in `!help`, and a fallback `thumbnail` used when a track has no artwork.
-
-Note that `config.json` is cached at startup, so edit it and restart to pick up changes.
+For a list of results before playback, use `!search <title>`. The bot also accepts links from other sites supported by yt-dlp.
 
 ## Commands
 
-The default prefix is `!` and can be changed per server with `!settings prefix`. Aliases are listed next to each command.
+Use your server’s prefix before each command. The examples use the default `!`. Aliases appear alongside the full commands.
 
-**Playing**
+### Playing
 
-| Command | Does |
+| Command | Description |
 | --- | --- |
-| `play`, `p` `<query/url>` | Play or queue a song, link, or playlist. Pick from a list if the search has no clear match. |
-| `playtop` `<query>` | Add to the top of the queue |
-| `playskip` `<query>` | Skip the current song and play this now |
-| `search`, `se` `<query>` | Search and pick a result by number |
-| `join` | Join your voice channel |
-| `disconnect`, `dc`, `leave` | Leave the channel |
+| `!play`, `!p` `<query/url>` | Play or queue a song, link, or playlist. Pick from a list if the search has no clear match. |
+| `!playtop` `<query>` | Add to the top of the queue |
+| `!playskip` `<query>` | Skip the current song and play this now |
+| `!search`, `!se` `<query>` | Search and pick a result by number |
+| `!join` | Join your voice channel |
+| `!disconnect`, `!dc`, `!leave` | Leave the channel |
 
-**Controls**
+### Controls
 
-| Command | Does |
+| Command | Description |
 | --- | --- |
-| `pause`, `pa` / `resume`, `re` | Pause / resume |
-| `skip`, `s` | Skip the current song |
-| `skipto` `<n>` | Skip to a position in the queue |
-| `seek` `<time>` | Jump to a timestamp, e.g. `1:30` |
-| `forward`, `ff` / `rewind`, `rw` `[secs]` | Jump forward / back, 10s by default |
-| `volume`, `vol`, `v` `<1-200>` | Set volume (no argument shows the current one) |
-| `loop` / `loopqueue` | Loop the song / the whole queue |
-| `shuffle` | Shuffle the queue |
-| `replay` | Restart the current song |
+| `!pause`, `!pa`, `!stop` / `!resume`, `!re` | Pause / resume |
+| `!skip`, `!s` | Skip the current song |
+| `!skipto` `<n>` | Skip to a position in the queue |
+| `!seek` `<time>` | Jump to a timestamp, e.g. `1:30` |
+| `!forward`, `!ff` / `!rewind`, `!rw` `[secs]` | Jump forward / back, 10s by default |
+| `!volume`, `!vol`, `!v` `<1-200>` | Set volume (no argument shows the current one) |
+| `!loop` / `!loopqueue` | Loop the song / the whole queue |
+| `!shuffle` | Shuffle the queue |
+| `!replay` | Restart the current song |
 
-**Queue and info**
+### Queue and info
 
-| Command | Does |
+| Command | Description |
 | --- | --- |
-| `nowplaying`, `np` | Show the current song with a progress bar |
-| `lyrics`, `l`, `lyric` | Fetch lyrics for the current song |
-| `queue`, `q` `[page]` | Show the queue |
-| `clear` | Empty the queue |
-| `remove` `<n>` | Remove a song |
-| `move` `<from> [to]` | Move a song |
-| `removedupes` | Drop duplicate songs |
+| `!nowplaying`, `!np` | Show the current song with a progress bar |
+| `!lyrics`, `!l`, `!lyric` | Fetch lyrics for the current song |
+| `!queue`, `!q` `[page]` | Show the queue |
+| `!clear` | Empty the queue |
+| `!remove` `<n>` | Remove a song |
+| `!move` `<from> [to]` | Move a song |
+| `!removedupes` | Drop duplicate songs |
 
-**Other**
+### Other
 
-| Command | Does |
+| Command | Description |
 | --- | --- |
-| `help` | Basic help |
-| `commands`, `aliases` | Full command list |
-| `ping` | Show latency |
-| `sync` | Owner only. Reload the command handlers. |
+| `!help` | Basic help |
+| `!commands`, `!aliases` | Full command list |
+| `!ping` | Show latency |
+| `!sync` | Owner only. Reload the command handlers. |
 
-## Server settings
+### Server settings
 
-`!settings` opens the menu; change any item with `!settings <item>`. Settings are stored per server.
+Run `!settings` to open the menu. Use `!settings <item>` to change a setting. Settings are stored per server.
 
-| Item | Does |
+| Item | Description |
 | --- | --- |
 | `prefix <text>` | Change the prefix (up to 4 characters) |
 | `blacklist [#channel]` | Toggle a channel where the bot is ignored |
@@ -113,15 +87,72 @@ The default prefix is `!` and can be changed per server with `!settings prefix`.
 | `djrole [@role\|clear]` | Set the DJ role |
 | `reset` | Restore defaults |
 
-When `djonly` is on, playback controls are limited to DJs. Someone counts as a DJ if they have the Administrator permission, have the role set with `djrole`, or — if no role is set — have a role simply named "DJ".
+With `djonly` enabled, administrators and members with the configured DJ role can control playback. If you have not configured a role, rythm looks for a role named **DJ**.
 
-## Staying online
+## Self-hosting
 
-There's a small HTTP server that responds on `/` with the current guild count, user count, and ping. Point an uptime pinger at it to keep free hosts from sleeping.
+### Requirements
 
-## Data
+- Node.js 22.12 or later and npm
+- Python 3.11 or later on your `PATH`
 
-Per-server prefixes and settings are kept in `db.sqlite` (via Keyv). It's runtime data, so it's gitignored rather than committed.
+The npm installation also downloads FFmpeg and yt-dlp.
+
+### 1. Set up Discord
+
+Create a bot in the [Discord Developer Portal](https://discord.com/developers/applications). Enable **Message Content** under **Privileged Gateway Intents** so the bot can read prefix commands. Invite it to your server with **View Channels**, **Send Messages**, **Embed Links**, **Connect**, and **Speak**.
+
+### 2. Install and configure
+
+```bash
+git clone https://github.com/Riyoway/rythm.git
+cd rythm
+npm ci
+```
+
+Copy `.env.example` to `.env` and fill in the following values. Keep the file private.
+
+```dotenv
+TOKEN=your_bot_token
+OWNER_ID=your_discord_user_id
+```
+
+### 3. Start the bot
+
+```bash
+npm start
+```
+
+On Windows, you can also run `start.bat`. Send `!ping` in a server channel to check the connection.
+
+## Configuration
+
+Set these values in `.env` and restart the bot after changes.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TOKEN` | Required | Authenticate the bot. |
+| `OWNER_ID` | Unset | Allow this Discord user to reload command handlers with `!sync`. |
+| `PORT` | `3000` | Set the HTTP status server port. |
+
+Use `config.json` for the default `prefix`, embed `color`, help `website`, and fallback `thumbnail`. Restart the bot to load changes. Keep credentials in `.env`.
+
+## Data and operation
+
+rythm stores server prefixes and settings in `db.sqlite` using Keyv. Keep the database across restarts and out of Git.
+
+An HTTP request to `/` on the configured port returns server count, user count, and Discord latency. You can use this endpoint for uptime monitoring.
+
+## Development
+
+Use Bash or Git Bash to run the offline checks from the repository root after `npm ci`.
+
+```bash
+git ls-files -z '*.js' | xargs -0 -n1 node --check
+npm test
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow.
 
 ## License
 
