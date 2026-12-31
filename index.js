@@ -38,7 +38,7 @@ client.once('clientReady', () => {
 });
 
 // Command Router — lazy require() so !sync hot-reload works
-client.on('messageCreate', async (message) => {
+async function routeMessage(message) {
   if (message.author.bot) return;
   if (!message.guild) return;
 
@@ -66,6 +66,10 @@ client.on('messageCreate', async (message) => {
   if (await queueCommands(message, args, prefix, client, settings)) return;
   if (await generalCommands(message, args, prefix, client, settings)) return;
   if (await ownerCommands(message, args, prefix, client, settings)) return;
+}
+
+client.on('messageCreate', message => {
+  routeMessage(message).catch(error => console.error('Command failed:', error.code || error.name));
 });
 
 // Deploy

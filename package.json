@@ -5,23 +5,18 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test"
   },
   "keywords": [],
   "author": "",
   "license": "MIT",
   "engines": {
-    "node": ">=18.x"
+    "node": ">=22.12.0"
   },
   "dependencies": {
-    "@discordjs/builders": "^1.7.0",
     "@discordjs/opus": "^0.10.0",
-    "@discordjs/rest": "^2.6.3",
     "@discordjs/voice": "^0.19.2",
-    "@distube/ytdl-core": "^4.16.12",
     "@keyv/sqlite": "^3.6.6",
-    "@sapphire/snowflake": "^3.5.1",
-    "discord-api-types": "^0.37.71",
     "discord.js": "^14.28.0",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
@@ -29,11 +24,7 @@
     "keyv": "^4.5.4",
     "libsodium-wrappers": "^0.8.2",
     "lyrics-finder": "^21.7.0",
-    "pify": "^6.1.0",
-    "play-dl": "^1.9.7",
-    "voice-text": "^0.1.2",
     "youtube-dl-exec": "^3.1.4",
-    "youtube-ext": "^1.1.25",
     "yt-search": "^2.13.1"
   },
   "devDependencies": {

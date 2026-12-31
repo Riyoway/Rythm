@@ -1,0 +1,32 @@
+{
+  "en": {
+    "voice-failed": ":x: **Could not connect to the voice channel. Try again.**",
+    "playback-failed": ":x: **Could not play** `{title}`.",
+    "source-failed": ":x: **Could not open this link. Check the link and try again.**",
+    "search-failed": ":x: **Video search failed. Try again in a moment.**"
+  },
+  "ja": {
+    "voice-failed": ":x: **ボイスチャンネルに接続できませんでした。もう一度お試しください。**",
+    "playback-failed": ":x: `{title}` **を再生できませんでした。**",
+    "source-failed": ":x: **リンクを開けませんでした。リンクを確認して、もう一度お試しください。**",
+    "search-failed": ":x: **動画を検索できませんでした。少し待ってからもう一度お試しください。**"
+  },
+  "ko": {
+    "voice-failed": ":x: **음성 채널에 연결할 수 없습니다. 다시 시도해 주세요.**",
+    "playback-failed": ":x: `{title}`**을(를) 재생할 수 없습니다.**",
+    "source-failed": ":x: **링크를 열 수 없습니다. 링크를 확인하고 다시 시도해 주세요.**",
+    "search-failed": ":x: **동영상을 검색할 수 없습니다. 잠시 후 다시 시도해 주세요.**"
+  },
+  "zh-Hans": {
+    "voice-failed": ":x: **无法连接到语音频道，请重试。**",
+    "playback-failed": ":x: **无法播放** `{title}`。",
+    "source-failed": ":x: **无法打开链接，请检查链接后重试。**",
+    "search-failed": ":x: **视频搜索失败，请稍后重试。**"
+  },
+  "zh-Hant": {
+    "voice-failed": ":x: **無法連線至語音頻道，請再試一次。**",
+    "playback-failed": ":x: **無法播放** `{title}`。",
+    "source-failed": ":x: **無法開啟連結，請確認連結後再試一次。**",
+    "search-failed": ":x: **影片搜尋失敗，請稍後再試。**"
+  }
+}

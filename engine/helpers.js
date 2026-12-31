@@ -70,12 +70,12 @@ function isDJ(member, s) {
  */
 async function requireVoiceQueue(message, m, songs = false) {
   const { queues } = require('./player'); // lazy: avoids helpers<->player cycle
-  const queue = queues.get(message.guild.id);
   await message.channel.sendTyping();
+  const queue = queues.get(message.guild.id);
   const fail = key => { message.channel.send(m.music[key]); return null; };
   if (!queue || (songs && queue.songs.length === 0)) return fail('noting-playing');
   if (!message.member.voice.channel) return fail('user-not-in-vc');
-  if (message.guild.members.me.voice.channel !== message.member.voice.channel) return fail('user-not-in-same-vc');
+  if (queue.connection.joinConfig.channelId !== message.member.voice.channel.id) return fail('user-not-in-same-vc');
   return queue;
 }
 
@@ -84,7 +84,7 @@ async function requireVoiceQueue(message, m, songs = false) {
  * isn't a DJ for one of the restricted base commands.
  */
 async function djBlocked(message, s, prefix, djOnlyCmds) {
-  const baseCmd = message.content.slice(prefix.set.length).split(' ')[0].toLowerCase();
+  const baseCmd = message.content.slice(prefix.set.length).trim().split(/\s+/u, 1)[0].toLowerCase();
   if (s.djonly && djOnlyCmds.includes(baseCmd) && !isDJ(message.member, s)) {
     await message.channel.sendTyping();
     message.channel.send(':x: **This command is restricted to DJs only.**');

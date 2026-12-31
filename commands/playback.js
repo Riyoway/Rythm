@@ -59,8 +59,10 @@ module.exports = async function playbackCommands(message, args, prefix, settings
     const queue = await requireVoiceQueue(message, m, true);
     if (!queue) return true;
     const seekTo = parseTime(args[0]);
-    if (isNaN(seekTo)) return message.channel.send(m.music['invalid-position']);
-    playNext(message.guild.id, queue.textChannel, seekTo);
+    if (!Number.isFinite(seekTo) || seekTo < 0) return message.channel.send(m.music['invalid-position']);
+    const { durationSeconds } = queue.songs[0];
+    if (durationSeconds && seekTo >= durationSeconds) return message.channel.send(m.music['invalid-position']);
+    void playNext(queue, seekTo, false);
     message.channel.send(`${m.music.seeked} \`${formatDuration(seekTo)}\``);
     return true;
   }
@@ -69,9 +71,13 @@ module.exports = async function playbackCommands(message, args, prefix, settings
   if (cmd.startsWith(`${prefix.set}forward`) || cmd.startsWith(`${prefix.set}ff`)) {
     const queue = await requireVoiceQueue(message, m, true);
     if (!queue) return true;
-    const fwdAmount = parseTime(args[0]) || 10;
+    const fwdAmount = args[0] ? parseTime(args[0]) : 10;
     const newPos = getPlaybackPosition(queue) + fwdAmount;
-    playNext(message.guild.id, queue.textChannel, newPos);
+    const { durationSeconds } = queue.songs[0];
+    if (!Number.isFinite(newPos) || fwdAmount < 0 || (durationSeconds && newPos >= durationSeconds)) {
+      return message.channel.send(m.music['invalid-position']);
+    }
+    void playNext(queue, newPos, false);
     message.channel.send(`${m.music.forwarded} \`${formatDuration(newPos)}\``);
     return true;
   }
@@ -80,9 +86,10 @@ module.exports = async function playbackCommands(message, args, prefix, settings
   if (cmd.startsWith(`${prefix.set}rewind`) || cmd.startsWith(`${prefix.set}rw`)) {
     const queue = await requireVoiceQueue(message, m, true);
     if (!queue) return true;
-    const rwAmount = parseTime(args[0]) || 10;
+    const rwAmount = args[0] ? parseTime(args[0]) : 10;
+    if (!Number.isFinite(rwAmount) || rwAmount < 0) return message.channel.send(m.music['invalid-position']);
     const newPos = Math.max(0, getPlaybackPosition(queue) - rwAmount);
-    playNext(message.guild.id, queue.textChannel, newPos);
+    void playNext(queue, newPos, false);
     message.channel.send(`${m.music.rewound} \`${formatDuration(newPos)}\``);
     return true;
   }
