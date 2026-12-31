@@ -55,12 +55,20 @@ require.cache[require.resolve('@discordjs/voice')].exports = {
   },
 };
 
-require.cache[require.resolve('yt-search')] = {
-  exports: async ({ query, videoId, listId }) => {
-    if (videoId) return fixtures[videoId];
-    if (listId) return { title: 'Test playlist', videos: fixtures[listId] };
-    return { videos: fixtures[query] || [] };
-  },
+const metadata = require('../engine/metadata');
+const readMetadata = metadata.read;
+metadata.read = async (target, options) => {
+  if (target.startsWith('ytsearch20:')) {
+    assert.ok(options.includes('--flat-playlist'));
+    return { entries: fixtures[target.slice('ytsearch20:'.length)] || [] };
+  }
+  const url = new URL(target);
+  if (url.hostname !== 'www.youtube.com') return readMetadata(target, options);
+  if (url.pathname === '/playlist') {
+    return { title: 'Test playlist', entries: fixtures[url.searchParams.get('list')] };
+  }
+  assert.ok(options.includes('--no-playlist'));
+  return fixtures[url.searchParams.get('v')];
 };
 
 const media = require('../engine/media');
@@ -80,9 +88,9 @@ const { disconnect } = require('../engine/player');
 function video(title, index, author) {
   return {
     title,
-    videoId: String(index).padStart(11, '0'),
-    seconds: 0.4,
-    author: { name: author || 'Fixture channel' },
+    id: String(index).padStart(11, '0'),
+    duration: 0.4,
+    channel: author || 'Fixture channel',
   };
 }
 
@@ -267,4 +275,17 @@ test('playlists respect the queue limit and do not open a voice connection when 
   await bot.run('!play https://www.youtube.com/playlist?list=PL-fixture');
   assert.match(bot.messages(), /queue is full/);
   assert.equal(bot.connection(), undefined);
+});
+
+test('flat search results retain duration and thumbnails and skip invalid videos', async () => {
+  const thumbnail = 'https://example.org/preview.jpg';
+  fixtures = { sample: [null, { id: 'bad', title: 'invalid' }, {
+    id: '00000000011', title: 'sample', duration: 120, uploader: 'Example',
+    thumbnails: [{ url: thumbnail }],
+  }] };
+  const results = await media.searchTracks('sample', 'listener');
+  assert.equal(results.length, 1);
+  assert.equal(results[0].track.channelName, 'Example');
+  assert.equal(results[0].track.durationSeconds, 120);
+  assert.equal(results[0].track.thumbnail, thumbnail);
 });
