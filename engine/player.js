@@ -15,6 +15,14 @@ const queues = new Map();
 const voiceTimeout = 15000;
 const idleTimeout = 60000;
 const bufferTimeout = 30000;
+let playbackId = 0;
+
+function playbackLog(track, event, failed = false) {
+  const elapsed = Date.now() - track.requestedAt;
+  const message = `[playback #${track.id} +${elapsed}ms] ${event}`;
+  if (failed) console.error(message);
+  else if (process.env.RYTHM_DEBUG !== '0') console.info(message);
+}
 
 // Extract only known categories. Raw yt-dlp output can contain signed URLs.
 function mediaFailure(code, diagnostic) {
@@ -112,6 +120,7 @@ function getOrCreateQueue(message, settings, savedSettings) {
     const track = queue.track;
     if (!track || track.resource !== state.resource || track.started) return;
     track.started = true;
+    playbackLog(track, 'Discord player started');
     queue.lastPlayed = track.song;
     clearTimeout(track.bufferTimer);
     if (track.announce && track.announceSongs) {
@@ -181,10 +190,11 @@ function finishTrack(queue, track, reason) {
 
   const failed = reason !== 'finished' && reason !== 'skipped';
   if (failed) {
-    console.error('Playback failed:', reason);
+    playbackLog(track, `Playback failed: ${reason}, played=${track.resource?.playbackDuration ?? 0}ms`, true);
     notify(queue, musicError(queue.locale, 'playback-failed').replace('{title}', () => track.song.title));
   }
 
+  if (!failed) playbackLog(track, `${reason}, played=${track.resource?.playbackDuration ?? 0}ms`);
   if (queue.songs.length) void playNext(queue);
   else void endQueue(queue, !failed);
 }
@@ -194,10 +204,13 @@ async function playNext(queue, offset = 0, announce = true) {
   queue.idleTimer = null;
   stopTrack(queue);
   const song = queue.songs[0];
-  const track = { song, offset, announce };
+  playbackId += 1;
+  const track = { song, offset, announce, id: playbackId, requestedAt: Date.now() };
   queue.track = track;
+  playbackLog(track, `waiting for voice, queue=${queue.songs.length}, seek=${offset}s`);
 
   if (!await waitForVoice(queue) || queue.track !== track) return;
+  playbackLog(track, 'voice ready');
 
   try {
     const settings = await queue.settings.get(queue.guildId);
@@ -206,12 +219,14 @@ async function playNext(queue, offset = 0, announce = true) {
 
     const fail = reason => finishTrack(queue, track, reason);
     track.download = downloadAudio(song.url);
+    playbackLog(track, 'yt-dlp started');
     let diagnostic = '';
     track.download.stderr.setEncoding('utf8').on('data', chunk => {
       diagnostic = (diagnostic + chunk).slice(-4096);
     });
     track.download.once('error', error => fail(`media process (${error.code || error.name})`));
     track.download.once('close', code => {
+      if (queue.track === track) playbackLog(track, `yt-dlp exit=${code}`);
       if (code !== 0) fail(mediaFailure(code, diagnostic));
     });
     track.download.stdout.on('error', () => fail('media stream'));
@@ -219,18 +234,21 @@ async function playNext(queue, offset = 0, announce = true) {
     track.decoder = decodeAudio(offset);
     track.decoder.once('error', error => fail(`FFmpeg (${error.code || error.name})`));
     track.decoder.once('close', code => {
+      if (queue.track === track) playbackLog(track, `FFmpeg exit=${code}`);
       if (code !== 0) fail(`FFmpeg (${code})`);
     });
     track.decoder.stdin.on('error', error => {
       if (error.code !== 'EPIPE') fail('FFmpeg input');
     });
     track.download.stdout.pipe(track.decoder.stdin);
+    track.download.stdout.once('data', () => playbackLog(track, 'first media bytes'));
 
     track.resource = createAudioResource(track.decoder.stdout, {
       inputType: StreamType.Raw,
       inlineVolume: true,
     });
     track.resource.volume.setVolume(queue.volume / 100);
+    track.decoder.stdout.once('data', () => playbackLog(track, 'first decoded audio'));
     queue.currentResource = track.resource;
     track.bufferTimer = setTimeout(() => fail('buffering timed out'), bufferTimeout);
     track.bufferTimer.unref();
