@@ -1,7 +1,7 @@
 {
-  "name": "meatwo-bot",
+  "name": "rythm",
   "version": "1.0.0",
-  "description": "Made this to learn programming",
+  "description": "A Discord bot that searches YouTube and plays tracks and playlists in voice channels using yt-dlp.",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
