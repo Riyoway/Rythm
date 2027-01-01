@@ -5,7 +5,6 @@ const ffmpegPath = require('ffmpeg-static');
 const { formatDuration } = require('./helpers');
 
 const youtubeHosts = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
-const downloaderOptions = ['--no-playlist', '--socket-timeout', '10', '--no-progress'];
 
 function mediaUrl(query) {
   try {
@@ -121,8 +120,8 @@ async function resolveTrack(url, user) {
 
 function downloadAudio(url) {
   return spawn(YOUTUBE_DL_PATH, [
-    ...downloaderOptions, '--format', 'bestaudio/best', '--output', '-', '--', url,
-  ], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    ...metadata.downloaderOptions, '--no-playlist', '--format', 'bestaudio/best', '--output', '-', '--', url,
+  ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 }
 
 function decodeAudio(offset) {

@@ -16,6 +16,19 @@ const voiceTimeout = 15000;
 const idleTimeout = 60000;
 const bufferTimeout = 30000;
 
+// Extract only known categories. Raw yt-dlp output can contain signed URLs.
+function mediaFailure(code, diagnostic) {
+  const http = diagnostic.match(/HTTP Error (\d{3})\b/i);
+  let cause;
+  if (http) cause = `HTTP ${http[1]}`;
+  else if (/sign in|login required/i.test(diagnostic)) cause = 'authentication required';
+  else if (/requested format is not available/i.test(diagnostic)) cause = 'format unavailable';
+  else if (/video unavailable|private video/i.test(diagnostic)) cause = 'video unavailable';
+  else if (/timed out/i.test(diagnostic)) cause = 'network timeout';
+  else if (/challenge solving failed|javascript runtime/i.test(diagnostic)) cause = 'JavaScript runtime';
+  return cause ? `media process (${code}, ${cause})` : `media process (${code})`;
+}
+
 function notify(queue, content) {
   queue.textChannel.send({ content, allowedMentions: { parse: [] } }).catch(error => {
     console.error('Playback notice failed:', error.code || error.name);
@@ -193,9 +206,13 @@ async function playNext(queue, offset = 0, announce = true) {
 
     const fail = reason => finishTrack(queue, track, reason);
     track.download = downloadAudio(song.url);
+    let diagnostic = '';
+    track.download.stderr.setEncoding('utf8').on('data', chunk => {
+      diagnostic = (diagnostic + chunk).slice(-4096);
+    });
     track.download.once('error', error => fail(`media process (${error.code || error.name})`));
     track.download.once('close', code => {
-      if (code !== 0) fail(`media process (${code})`);
+      if (code !== 0) fail(mediaFailure(code, diagnostic));
     });
     track.download.stdout.on('error', () => fail('media stream'));
 
